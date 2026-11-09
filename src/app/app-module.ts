@@ -10,6 +10,7 @@ import { GamePage } from './pages/game-page/game-page';
 import { GameHud } from './components/game-hud/game-hud';
 import { SecretObjectiveSelection } from './pages/secret-objective-selection/secret-objective-selection';
 import { DiscardSelectionModal } from './components/discard-selection-modal/discard-selection-modal';
+import { GameSetup } from './pages/game-setup/game-setup';
 
 @NgModule({
   declarations: [
@@ -20,7 +21,8 @@ import { DiscardSelectionModal } from './components/discard-selection-modal/disc
     GamePage,
     GameHud,
     SecretObjectiveSelection,
-    DiscardSelectionModal
+    DiscardSelectionModal,
+    GameSetup
   ],
   imports: [
     BrowserModule,

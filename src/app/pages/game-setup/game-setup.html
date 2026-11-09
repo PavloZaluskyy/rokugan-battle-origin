@@ -1,0 +1,111 @@
+<!-- SVG фільтр для реалістичного диму -->
+<svg style="position: absolute; width: 0; height: 0; pointer-events: none;">
+  <filter id="fog-turbulence">
+    <feTurbulence type="fractalNoise" baseFrequency="0.01 0.01" numOctaves="4" result="noise">
+      <animate attributeName="baseFrequency" dur="30s" values="0.01 0.01; 0.02 0.03; 0.01 0.01" repeatCount="indefinite" />
+    </feTurbulence>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="50" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+</svg>
+
+<div class="setup-container objective-selection-root">
+  <!-- Атмосферні ефекти -->
+  <div class="smoke-layer"></div>
+  <div class="particles-layer"></div>
+
+  <div class="setup-wrapper selection-container">
+    <h2 class="setup-main-title selection-title">НАЛАШТУВАННЯ ПАРТІЇ</h2>
+    <p class="selection-subtitle">Підготуйте театр бойових дій та налаштуйте супротивників перед початком кампанії.</p>
+
+    <div class="setup-grid">
+      
+      <!-- ЛІВА КОЛОНКА: Гравці та Клани -->
+      <div class="bamboo-mat panel-left">
+        <div class="panel-header">
+          <h3>Гравці та Клани</h3>
+          <button class="bamboo-btn small" (click)="addBot()" *ngIf="players.length < 5">+ Додати бота</button>
+        </div>
+
+        <div class="table-container">
+          <table class="bamboo-table">
+            <thead>
+              <tr>
+                <th>Ім'я / Роль</th>
+                <th>Клан</th>
+                <th>Складність</th>
+                <th>Дія</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let p of players; let i = index">
+                <td>
+                  <span class="player-badge" [class.human]="p.isHuman">{{ p.name }}</span>
+                </td>
+                <td>
+                  <select [value]="p.clan" (change)="p.clan = $any($event.target).value" class="standard-select clan-select" [disabled]="p.isHuman">
+                    <option *ngFor="let clan of availableClans" [value]="clan">
+                      {{ clan }}
+                    </option>
+                  </select>
+                </td>
+                <td>
+                  <div *ngIf="!p.isHuman" class="difficulty-selector">
+                    <button (click)="cycleDifficulty(i, -1)">◄</button>
+                    <span>{{ p.difficulty }}</span>
+                    <button (click)="cycleDifficulty(i, 1)">►</button>
+                  </div>
+                  <span *ngIf="p.isHuman" class="muted">—</span>
+                </td>
+                <td>
+                  <button class="danger-btn" *ngIf="!p.isHuman" (click)="removePlayer(i)">✕</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ПРАВА КОЛОНКА: Налаштування карти та правил -->
+      <div class="panel-right-group">
+        
+        <!-- Верхня панель: Жетони та Режим -->
+        <div class="bamboo-mat panel-settings">
+          <h3>Параметри партії</h3>
+          
+          <div class="setting-row">
+            <span class="setting-label">Початкові жетони контролю:</span>
+            <span class="setting-value highlight">{{ startingControlTokens }} шт.</span>
+            <span class="setting-hint">(згідно з кількістю гравців: {{ players.length }})[cite: 20]</span>
+          </div>
+
+          <div class="setting-row">
+            <span class="setting-label">Режим гри:</span>
+            <select [value]="gameMode" (change)="gameMode = $any($event.target).value" class="standard-select">
+              <option value="honor">Очки честі (Стандарт)</option>
+              <option value="territory">Контроль територій (5 раундів)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Нижня панель: Вибір мапи -->
+        <div class="bamboo-mat panel-map">
+          <h3>Вибір театру бойових дій (Мапа)</h3>
+          <select [value]="selectedMap" (change)="selectedMap = $any($event.target).value" class="standard-select map-select">
+            <option *ngFor="let map of availableMaps" [value]="map">{{ map }}</option>
+          </select>
+          <p class="map-description">Оберіть локацію для кампанії. Альтернативні мапи оптимізовані для мобільних пристроїв та Play Market.</p>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- Кнопка продовження -->
+    <div class="footer-actions">
+      <button class="bamboo-btn massive-btn" (click)="startGameSetup()">
+        Вибрати таємну місію ➔
+      </button>
+    </div>
+
+  </div>
+</div>
