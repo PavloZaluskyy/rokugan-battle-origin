@@ -23,7 +23,13 @@
       <div class="bamboo-mat panel-left">
         <div class="panel-header">
           <h3>Гравці та Клани</h3>
-          <button class="bamboo-btn small" (click)="addBot()" *ngIf="players.length < 5">+ Додати бота</button>
+          <div class="header-actions-group">
+            <button class="bamboo-btn small" (click)="addBot()" *ngIf="players.length < 5">+ Додати бота</button>
+
+            <button class="bamboo-btn small random-btn" (click)="randomizeBots()" title="Випадковий вибір ботів і кланів">
+              🎲 Випадково
+            </button>
+          </div>
         </div>
 
         <div class="table-container">
@@ -37,13 +43,13 @@
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let p of players; let i = index">
+              <tr *ngFor="let p of players; let i = index; trackBy: trackByIndex">
                 <td>
                   <span class="player-badge" [class.human]="p.isHuman">{{ p.name }}</span>
                 </td>
                 <td>
-                  <select [value]="p.clan" (change)="p.clan = $any($event.target).value" class="standard-select clan-select" [disabled]="p.isHuman">
-                    <option *ngFor="let clan of availableClans" [value]="clan">
+                  <select (change)="onClanChange(p, $event)" class="standard-select clan-select" [disabled]="p.isHuman">
+                    <option *ngFor="let clan of getAvailableClansForPlayer(p.clan)" [value]="clan" [selected]="clan === p.clan">
                       {{ clan }}
                     </option>
                   </select>

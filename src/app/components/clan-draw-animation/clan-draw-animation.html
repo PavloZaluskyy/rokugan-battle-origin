@@ -1,0 +1,14 @@
+<div class="draw-overlay" *ngIf="isVisible">
+  <div class="draw-container">
+    <h2 class="draw-title">РАУНД {{ roundNumber }} — ЖЕРЕБКУВАННЯ ЧЕРГОВОСТІ</h2>
+    <div class="cards-dealing-area">
+      <div class="clan-drawn-card" *ngFor="let clan of revealedClans; let i = index">
+        <div class="card-inner bamboo-mat">
+          <span class="draw-position">#{{ i + 1 }}</span>
+          <img [src]="'assets/images/Clans/' + clan.toLowerCase() + '.jpg'" [alt]="clan" class="clan-logo" />
+          <span class="clan-name">{{ clan }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

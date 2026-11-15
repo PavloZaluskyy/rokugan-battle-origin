@@ -25,6 +25,16 @@ export class GameStateService {
   public isShugenjaActive: boolean = false;
   private isInitialPlacementPhase: boolean = true;
 
+  // Сервіс для керування анімацією жеребкування кланів
+  private triggerDrawAnimationSubject = new Subject<void>();
+  triggerDrawAnimation$ = this.triggerDrawAnimationSubject.asObservable();
+
+  // ⏱️ Змінні для таймера ходу
+  public turnTimerSeconds: number = 40;
+  private turnTimerInterval: any = null;
+  private turnTimerSubject = new Subject<number>();
+  turnTimer$ = this.turnTimerSubject.asObservable();
+
   constructor(private regionCardService: RegionCardService) {
     this.loadGame();
   }
@@ -47,10 +57,10 @@ export class GameStateService {
 
   createNewGame(selectedClans: ClanType[]): void {
     const playerCount = selectedClans.length;
-    let startingControlTokens = 11;
-    if (playerCount === 3) startingControlTokens = 7;
-    else if (playerCount === 4) startingControlTokens = 5;
-    else if (playerCount >= 5) startingControlTokens = 4;
+    let startingControlTokens = 10;
+    if (playerCount === 3) startingControlTokens = 6;
+    else if (playerCount === 4) startingControlTokens = 4;
+    else if (playerCount >= 5) startingControlTokens = 3;
 
     const playersMap: { [key: string]: any } = {};
 
@@ -69,7 +79,7 @@ export class GameStateService {
       playersMap[clan] = {
         clan: clan,
         honorPoints: 0,
-        remainingControlTokens: startingControlTokens - 1, 
+        remainingControlTokens: startingControlTokens, 
         activeHandTokens: initialHand,
         deck: initialDeck,
         discardPile: [],
@@ -119,7 +129,8 @@ export class GameStateService {
       players: playersMap as any,
       provinces: provincesMap,
       roundLog: [`Розпочалася пре-фаза розстановки жетонів контролю. Доступно жетонів у резерві: ${startingControlTokens - 1}.`],
-      regionCards: this.regionCardService.getActiveRegionCards() // <--- Зберігаємо початковий стан регіонів у стейт
+      regionCards: this.regionCardService.getActiveRegionCards(),// <--- Зберігаємо початковий стан регіонів у стейт
+      turnOrder: []
     };
     this.regionCardService.initializeNewGameRegionCards();
     this.saveGame();
@@ -234,6 +245,18 @@ export class GameStateService {
       try {
         this.state = JSON.parse(savedData);
         
+        // 🛠️ ВІДНОВЛЮЄМО ПРАВЕЛЬНИЙ СТАН ФАЗИ РОЗСТАНОВКИ ПРИ ЗАВАНТАЖЕННІ
+        if (this.state) {
+          // Якщо раунд вже більший за 1, або якщо жетони контролю у гравців нульові / виставлені,
+          // то пре-фаза розстановки точно завершена!
+          const allTokensPlaced = Object.values(this.state.players).every((p: any) => p.remainingControlTokens <= 0);
+          if (this.state.currentRound > 1 || allTokensPlaced) {
+            this.isInitialPlacementPhase = false;
+          } else {
+            this.isInitialPlacementPhase = true;
+          }
+        }
+
         // Якщо в збереженому стані є картки регіонів, відновлюємо їх через RegionCardService
         if (this.state && this.state.regionCards) {
           this.regionCardService.setActiveRegionCards(this.state.regionCards);
@@ -366,8 +389,31 @@ export class GameStateService {
 
     player.activeHandTokens = player.activeHandTokens.filter(t => t.id !== this.selectedToken?.id);
     this.selectedToken = null;
+    // 🛑 НАДІЙНА ПЕРЕВІРКА: чи виставили ВСІ гравці по 5 бойових карт на мапу в цьому раунді
+    const activeClans = Object.keys(this.state.players);
+    const allPlayersFinishedPlacement = activeClans.every(clan => {
+      let placedCount = 0;
+      // Рахуємо, скільки жетонів цього клану вже лежить на всіх провінціях мапи
+      Object.values(this.state!.provinces).forEach((prov: any) => {
+        if (prov.placedTokens) {
+          placedCount += prov.placedTokens.filter((pt: any) => pt.clan === clan).length;
+        }
+      });
+      // Оскільки кожен гравець починає раунд із 5 бойовими картами в руці, 
+      // коли на мапі лежить 5 карт кожного гравця — фаза ходів завершується!
+      return placedCount >= 5;
+    });
+    if (allPlayersFinishedPlacement) {
+      this.state.roundLog.push(`Усі гравці виставили по 5 бойових карт на мапу. Фаза розміщення завершена! Починаються битви.`);
+      this.state.currentPhase = 'Execution'; // Обов'язково переводимо фазу на виконання
+      this.saveGame();
+      
+      this.clearTurnTimer();
+      return true; 
+    }
     this.saveGame();
-
+    
+    this.nextTurnInOrder();
     if (playerClan === 'Scorpion') {
       this.triggerBotTurnSimulation();
     }
@@ -421,7 +467,9 @@ export class GameStateService {
     if (!this.isInitialPlacementPhase || !this.state) return false;
     const player = this.state.players[playerClan as Exclude<ClanType, 'Neutral'>];
     if (!player || player.remainingControlTokens <= 0) return false;
-    if (province.controllingClan === playerClan) return false;
+    if (province.controllingClan && province.controllingClan !== 'Neutral') {
+      return false;
+    }
 
     const adjacentIds = PROVINCE_ADJACENCY[province.id] || [];
     return adjacentIds.some(adjId => {
@@ -445,15 +493,28 @@ export class GameStateService {
 
     this.state.roundLog.push(`Клан ${playerClan} встановив жетон контролю на ${province.name}. Залишок: ${player.remainingControlTokens}`);
     this.regionCardService.updateRegionControl(this.state.provinces, this.state.players);
+    // 🛑 ПЕРЕВІРКА: чи закінчилися жетони у ВСІХ гравців у грі
+    const allPlayersFinished = Object.values(this.state.players).every((p: any) => p.remainingControlTokens <= 0);
 
-    if (player.remainingControlTokens <= 0) {
+    if (allPlayersFinished) {
       this.isInitialPlacementPhase = false;
-      this.state.roundLog.push(`Пре-гральна розстановка контролю завершена! Починається Раунд 1.`);
+      this.state.currentPhase = 'Placement'; // 👈 Явно встановлюємо початкову фазу раунду
+      this.state.currentRound = 1;
+      this.state.roundLog.push(`Пре-гральна розстановка контролю завершена для всіх гравців! Починається Раунд 1.`);
+      
+      // Автоматично запускаємо жеребкування та переводимо гру в Раунд 1
+      this.rollTurnOrder();
+      this.showDrawAnimation = true;
+      this.triggerDrawAnimationSubject.next();
+    } else {
+      // Якщо ще не всі розставили свої жетони, просто передаємо хід наступному у треку
+      this.nextTurnInOrder();
     }
-
+   
     this.saveGame();
     return true;
   }
+  public showDrawAnimation: boolean = false; // Додаємо цю змінну в сервіс або компонент мапи
 
   nextPhase(): void {
     if (!this.state) return;
@@ -462,6 +523,8 @@ export class GameStateService {
       this.isInitialPlacementPhase = false;
       this.state.roundLog.push(`Пре-фазу розстановки завершено. Починається Раунд 1.`);
       this.checkDragonSkillBeforePlacement();
+      this.rollTurnOrder();
+      this.showDrawAnimation = true;
       this.saveGame();
       return;
     }
@@ -477,6 +540,9 @@ export class GameStateService {
         this.checkDragonSkillBeforePlacement();
         this.state.currentRound++;
         this.state.currentPhase = 'Placement';
+        // 🎲 Генеруємо нову черговість на новий раунд і запускаємо анімацію
+        this.rollTurnOrder();
+        this.triggerDrawAnimationSubject.next();
         
         Object.values(this.state.provinces).forEach(prov => {
           prov.placedTokens = [];
@@ -492,6 +558,53 @@ export class GameStateService {
       (p as any).cantPlaceAttackCardsThisTurn = false;
       p.isSkillUsedThisRound = false;
       delete (p as any)._crabBonusApplied;
+    });
+
+    this.saveGame();
+  }
+  // Метод генерації випадкової черговості ходу на новий раунд
+public rollTurnOrder(): void {
+  if (!this.state || !this.state.players) return;
+  const activeClans = Object.keys(this.state.players) as ClanType[];
+  
+  // Рандомне перемішування масиву кланів (алгоритм Фішера-Йейтса)
+  const shuffled = [...activeClans];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  this.state.turnOrder = shuffled;
+  this.state.currentTurnIndex = 0; // Починаємо з першого в треку!
+  this.state.firstPlayerClan = shuffled[0]; // Перший клан у треку стає першим гравцем раунду
+  this.state.roundLog.push(`🎲 Жеребкування раунду ${this.state.currentRound}: порядок ходу встановлено: ${shuffled.join(' ➔ ')}`);
+  this.saveGame();
+}
+// 🔄 Єдиний централізований метод переходу до наступного ходу в треку
+  public nextTurnInOrder(onTimeoutCallback?: () => void): void {
+    if (!this.state || !this.state.turnOrder) return;
+    
+    if (this.state.currentTurnIndex === undefined) {
+      this.state.currentTurnIndex = 0;
+    }
+
+    // Переходимо до наступного гравця у треку
+    this.state.currentTurnIndex++;
+
+    if (this.state.currentTurnIndex >= this.state.turnOrder.length) {
+      this.state.currentTurnIndex = 0;
+    }
+
+    this.state.firstPlayerClan = this.state.turnOrder[this.state.currentTurnIndex];
+    
+    // ⏱️ При кожній зміні ходу миттєво скидаємо та перезапускаємо таймер на 40 секунд!
+    this.startTurnTimer(() => {
+      // Якщо час вийшов і ніхто не зробив ходу — автоматично пропускаємо далі
+      if (onTimeoutCallback) {
+        onTimeoutCallback();
+      } else {
+        this.nextTurnInOrder(onTimeoutCallback);
+      }
     });
 
     this.saveGame();
@@ -1001,5 +1114,36 @@ export class GameStateService {
     // 3. Завершуємо ефект Рокіровки (або переводимо стан, оскільки картку вже повернуто в ширму)
     this.regionCardService.cancelRokirovkaEffect();
     this.saveGame();
+  }
+
+  // Запуск таймера ходу на 40 секунд
+  public startTurnTimer(onTimeout: () => void): void {
+    this.clearTurnTimer();
+    this.turnTimerSeconds = 40;
+    this.turnTimerSubject.next(this.turnTimerSeconds);
+
+    this.turnTimerInterval = setInterval(() => {
+      this.turnTimerSeconds--;
+      this.turnTimerSubject.next(this.turnTimerSeconds);
+
+      if (this.turnTimerSeconds <= 0) {
+        this.clearTurnTimer();
+        onTimeout(); // Дія при закінченні часу (пропуск ходу)
+      }
+    }, 1000);
+  }
+
+  // Очищення таймера
+  public clearTurnTimer(): void {
+    if (this.turnTimerInterval) {
+      clearInterval(this.turnTimerInterval);
+      this.turnTimerInterval = null;
+    }
+  }
+  // ⏱️ Метод примусового скиду та перезапуску таймера ходу на 40 секунд
+  public resetTurnTimer(): void {
+    this.clearTurnTimer();
+    this.turnTimerSeconds = 40;
+    this.turnTimerSubject.next(this.turnTimerSeconds);
   }
 }

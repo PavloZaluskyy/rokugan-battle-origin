@@ -1369,6 +1369,102 @@
   100% { transform: scale(1); opacity: 0.8; }
 }
 
+.ck3-turn-order-container {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none; /* Щоб кліки проходили крізь контейнер на мапу, якщо потрібно */
+}
+.ck3-turn-order-bar {
+  pointer-events: auto;
+}
+
+.turn-tracker-wrapper {
+  display: flex;
+  gap: 8px;
+  background: rgba(15, 11, 8, 0.85);
+  padding: 6px 12px;
+  border: 1px solid #5c4735;
+  border-radius: 20px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.8);
+  backdrop-filter: blur(4px);
+}
+
+.turn-clan-node {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid #4a3525;
+  overflow: hidden;
+  transition: all 0.3s ease;
+  opacity: 0.6;
+
+  &.active-turn {
+    border-color: #ffd699;
+    transform: scale(1.15);
+    opacity: 1;
+    box-shadow: 0 0 10px rgba(255, 214, 153, 0.6);
+  }
+}
+
+.ck3-clan-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.turn-index-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  background: #1a120c;
+  color: #ffd699;
+  font-size: 0.55rem;
+  font-weight: bold;
+  padding: 1px 3px;
+  border-radius: 4px;
+  border: 1px solid #5c4735;
+}
+/* Стиль віконця таймера під треком */
+.turn-timer-badge {
+  background: rgba(15, 11, 8, 0.9);
+  border: 1px solid #5c4735;
+  border-radius: 12px;
+  padding: 3px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffd699;
+  font-family: 'Cinzel', serif;
+  font-size: 0.8rem;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.8);
+  backdrop-filter: blur(4px);
+  transition: all 0.3s ease;
+
+  .timer-icon {
+    font-size: 0.85rem;
+  }
+
+  /* Коли залишається менше 10 секунд — текст стає червоним та починає злегка пульсувати */
+  &.danger-time {
+    color: #ff6b6b;
+    border-color: #8b2b2b;
+    animation: timePulse 0.8s infinite alternate;
+  }
+}
+
+@keyframes timePulse {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(1.05); opacity: 1; }
+}
+
 /* --- Медіа-запити для мобільних пристроїв --- */
 @media (max-width: 600px) {
   .battle-event-banner {

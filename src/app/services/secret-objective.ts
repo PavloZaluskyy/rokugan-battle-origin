@@ -322,4 +322,47 @@ export class SecretObjective {
 
     return true;
   }
+
+  /**
+   * Роздає випадкові унікальні таємні цілі для всіх ботів у грі,
+   * виключаючи при цьому 2 цілі, які були запропоновані гравцю.
+   * @param playerOfferedObjectives 2 цілі, які показувалися гравцю на вибір
+   */
+  assignObjectivesToBots(playerOfferedObjectives: SecretObjectiveModel[]): void {
+    const state = this.gameStateService.getGameState();
+    if (!state || !state.players) return;
+
+    if (!state.secretObjectives) {
+      state.secretObjectives = {};
+    }
+    const secretObjectives = state.secretObjectives;
+
+    // ID цілей, які вже були показані гравцю (їх не можна давати ботам)
+    const excludedIds = new Set(playerOfferedObjectives.map(o => o.id));
+
+    // Фільтруємо доступні цілі (всі, окрім тих двох)
+    let availableObjectives = this.allObjectives.filter(o => !excludedIds.has(o.id));
+    
+    // Перемішуємо доступні цілі випадковим чином
+    availableObjectives = [...availableObjectives].sort(() => 0.5 - Math.random());
+
+    let objectiveIndex = 0;
+
+    // Проходимося по всіх гравцях у стейті
+    Object.values(state.players).forEach((player: any) => {
+      const clan = player.clan;
+
+      // Якщо у людини ціль уже вибрана через інтерфейс, чіпати її не треба.
+      // Але якщо це бот і у нього ще немає цілі — призначаємо.
+      // (Перевіряємо за полем isHuman або тим, чи це не гравець, що вибирав сам)
+      if (player && !secretObjectives[clan]) {
+        if (objectiveIndex < availableObjectives.length) {
+          secretObjectives[clan] = availableObjectives[objectiveIndex];
+          objectiveIndex++;
+        }
+      }
+    });
+
+    this.gameStateService.saveGame();
+  }
 }

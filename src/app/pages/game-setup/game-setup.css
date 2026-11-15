@@ -232,6 +232,21 @@
   }
 }
 
+.header-actions-group {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.random-btn {
+  background: linear-gradient(to bottom, #4a3525, #2b1d11);
+  border-color: #8b6b4f;
+  
+  &:hover {
+    background: linear-gradient(to bottom, #5c432f, #3a2514);
+    border-color: #ffd699;
+  }
+}
 .bamboo-btn {
   background: linear-gradient(to bottom, #8b5a2b, #5a3d28);
   color: #ffd699;

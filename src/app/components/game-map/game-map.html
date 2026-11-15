@@ -1,3 +1,9 @@
+<app-clan-draw-animation 
+  *ngIf="isDrawAnimationVisible" 
+  [turnOrder]="turnOrderList" 
+  [roundNumber]="gameStateService.getGameState()?.currentRound || 1"
+  (animationComplete)="isDrawAnimationVisible = false">
+</app-clan-draw-animation>
 <div class="map-viewport" 
      (mousedown)="startDrag($event)" 
      (mousemove)="onDrag($event)" 
@@ -7,6 +13,27 @@
      (touchmove)="onTouchMove($event)"
      (touchend)="stopDrag(); $event.stopPropagation()"
      [class.grabbing]="isDragging">
+<!-- Трек черговості ходу (у стилі Crusader Kings III) -->
+<div class="ck3-turn-order-container">
+  <div class="ck3-turn-order-bar" *ngIf="gameStateService && gameStateService.getGameState()?.turnOrder">
+  <div class="turn-tracker-wrapper">
+    <div 
+      class="turn-clan-node" 
+      *ngFor="let clan of gameStateService.getGameState()?.turnOrder; let i = index"
+      [class.active-turn]="i === currentTurnIndex"
+      [title]="clan">
+      
+      <img [src]="'assets/images/Clans/' + clan.toLowerCase() + '.jpg'" [alt]="clan" class="ck3-clan-icon" />
+      <span class="turn-index-badge">#{{ i + 1 }}</span>
+    </div>
+  </div>
+</div>
+<div class="turn-timer-badge" [class.danger-time]="currentTurnTimer <= 10">
+    <span class="timer-icon">⏳</span>
+    <span class="timer-text">Хід: <strong>0:{{ currentTurnTimer < 10 ? '0' + currentTurnTimer : currentTurnTimer }}</strong></span>
+  </div>
+</div>
+
 <!-- ФІКСОВАНА ПАНЕЛЬ БОНУСНИХ КАРТ ЗЛІВА ПО ЦЕНТРУ -->
 <div class="bonus-cards-sidebar">
   
@@ -98,8 +125,8 @@
           <p class="region-card-desc">{{ card.description }}</p>
         </div>
         <!-- Кружечок з іконкою регіону справа -->
-        <div class="region-icon-circle" [style.backgroundImage]="'url(\'assets/images/regions/' + card.regionId + '.png\')'">
-          <span class="region-circle-fallback">🏯</span>
+        <div class="region-icon-circle" [style.backgroundImage]="'url(\'assets/images/Clans/' + card.clan + '.jpg\')'">
+          <span class="region-circle-fallback"></span>
         </div>
       </div>
 

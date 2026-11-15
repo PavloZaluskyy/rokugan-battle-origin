@@ -20,4 +20,11 @@ export class GamePage implements OnInit {
       this.playerClan = state.firstPlayerClan;
     }
   }
+  get activePlayerClan(): ClanType {
+    const state = this.gameStateService.getGameState();
+    if (!state || !state.turnOrder || state.turnOrder.length === 0) return 'Crab';
+    
+    const index = state.currentTurnIndex || 0;
+    return state.turnOrder[index] || state.firstPlayerClan;
+  }
 }

@@ -10,13 +10,13 @@ import { UpperCasePipe } from '@angular/common';
   styleUrl: './secret-objective-selection.css',
 })
 export class SecretObjectiveSelection implements OnInit {
-currentClan: string = '';
+  currentClan: string = '';
   offeredObjectives: SecretObjectiveModel[] = [];
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private objectiveService: SecretObjective
+    private objectiveService: SecretObjective,
   ) {}
 
   ngOnInit(): void {
@@ -30,6 +30,8 @@ currentClan: string = '';
   // Вибір однієї з двох цілей
   selectObjective(objective: SecretObjectiveModel): void {
     this.objectiveService.setPlayerObjective(this.currentClan, objective);
+    // 2. АВТОМАТИЧНО роздаємо унікальні цілі ботам, виключаючи ці 2 картки
+    this.objectiveService.assignObjectivesToBots(this.offeredObjectives);
     
     // Переходимо до ігрової мапи після вибору
     this.router.navigate(['/game']);

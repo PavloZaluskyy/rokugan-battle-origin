@@ -80,6 +80,8 @@ export interface GameState {
   isDragonSkillSelectionActive?: boolean;
   secretObjectives?: { [clan: string]: SecretObjectiveModel }; //ДОДАЄМО ТАЄМНІ ЦІЛІ ГРАВЦІВ У STATE
   regionCards?: any[]; // <-- Додаємо збереження регіональних карток
+  turnOrder: ClanType[];
+  currentTurnIndex?: number; // Індекс поточного ходу у turnOrder
 }
 export interface PlacedToken {
   strength: number;

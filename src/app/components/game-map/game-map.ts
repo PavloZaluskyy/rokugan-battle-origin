@@ -50,6 +50,13 @@ export class GameMap implements OnInit {
 
   isRegionDrawerOpen: boolean = false;
 
+  // 🎲 Змінні для жеребкування та черговості ходу
+  isDrawAnimationVisible: boolean = false;
+  turnOrderList: ClanType[] = [];
+
+  // Поточне значення таймера для відображення
+  currentTurnTimer: number = 40;
+
   currentBannerState: { text: string; type: 'attack' | 'pogrom' | 'peace'; style?: any } | null = null;
   private clanColors: { [key: string]: string } = {
     'Crab': '#ced4da',
@@ -102,6 +109,36 @@ export class GameMap implements OnInit {
 
   ngOnInit(): void {
     this.loadGameState();
+    const state = this.gameStateService.getGameState();
+    if (state) {
+      // 🎲 Якщо черговості ходу ще немає (наприклад, щойно стартувала гра), генеруємо її
+      if (!state.turnOrder || state.turnOrder.length === 0) {
+        this.gameStateService.rollTurnOrder();
+      }
+      // Завантажуємо актуальну черговість у локальну змінну компонента
+      this.turnOrderList = state.turnOrder || [];
+      // Показуємо анімацію жеребкування при вході на мапу (або можна прив'язати до зміни раунду)
+      this.isDrawAnimationVisible = true;
+    }
+    // Підписка на оновлення секунд таймера ходу
+    this.gameStateService.turnTimer$.subscribe(seconds => {
+      this.currentTurnTimer = seconds;
+      this.cdr.detectChanges(); // Примусово оновлюємо UI, щоб цифри змінювалися щосекунди
+    });
+
+    // Підписка на повторне жеребкування при переході на новий раунд
+    this.gameStateService.triggerDrawAnimation$.subscribe(() => {
+      const currentState = this.gameStateService.getGameState();
+      if (currentState && currentState.turnOrder) {
+        this.turnOrderList = currentState.turnOrder;
+        this.isDrawAnimationVisible = true; // Показує компонент clan-draw-animation на початку нового раунду
+        this.cdr.detectChanges();
+      }
+    });
+
+    
+    // Запускаємо таймер на старті першого ходу
+    this.resetAndStartTurnTimer();
     this.loadRegionCardsFromLocalStorage();
     this.cdr.detectChanges();
     // Завантажуємо таємну ціль поточного гравця з сервісу
@@ -180,6 +217,12 @@ export class GameMap implements OnInit {
     }
   }
 
+  get currentTurnIndex(): number {
+    const state = this.gameStateService.getGameState();
+    if (!state || !state.turnOrder) return 0;
+    return state.turnOrder.indexOf(this.activePlayerClan);
+  }
+
   // Перевірка, чи зараз хід поточного активного гравця (наприклад, порівняння з активним ходом у гейм-стейті)
   get isCurrentPlayerTurn(): boolean {
     const gameState = this.gameStateService.getGameState();
@@ -203,10 +246,24 @@ export class GameMap implements OnInit {
       card => card.status === 'owned' && card.ownerClan === this.activePlayerClan
     );
   }
+// Клан реального гравця-людини (можемо зберігати у сервісі або визначати за першим human-гравцем)
+  get humanPlayerClan(): ClanType {
+    const state = this.gameStateService.getGameState();
+    if (!state || !state.players) return 'Crab';
+    // Шукаємо гравця-людину у стейті (усі гравці, окрім ботів)
+    // Якщо у вас немає такого прапорця, можна взяти першого або зберегти у сервісі.
+    // Для простоти повернемо той клан, який є вашим початковим:
+    return this._cachedHumanClan || 'Crab'; 
+  }
+  private _cachedHumanClan: ClanType = 'Crab';
 
+  // Клан, який ходить ПРЯМО ЗАРАЗ згідно з треком жеребкування
   get activePlayerClan(): ClanType {
     const state = this.gameStateService.getGameState();
-    return state ? state.firstPlayerClan : 'Crab';
+    if (!state || !state.turnOrder || state.turnOrder.length === 0) return 'Crab';
+    
+    const index = state.currentTurnIndex || 0;
+    return state.turnOrder[index] || state.firstPlayerClan;
   }
 
   getProvinceStyle(provinceId: string): { [key: string]: string } {
@@ -392,6 +449,16 @@ onTouchStart(event: TouchEvent) {
       const success = this.gameStateService.placeTokenOnProvince(province.id, this.activePlayerClan);
       if (success) {
         this.loadGameState();
+        // 👇 ДОДАЄМО ЦЮ ПЕРЕВІРКУ: якщо всі карти виставлені, метод повернув успіх, але фаза ходів закінчилась
+        const gameState = this.gameStateService.getGameState();
+        const allPlayersDone = gameState && Object.values(gameState.players).every((p: any) => 
+          p.activeHandTokens.filter((t: any) => t.type !== 'Blank').length === 0
+        );
+
+        if (allPlayersDone) {
+          // Автоматично запускаємо кінематографічний цикл битв!
+          this.executeBattleCinematicSequence();
+        }
         this.cdr.detectChanges();
       }
       return;
@@ -1730,5 +1797,22 @@ onTouchStart(event: TouchEvent) {
     this.gameStateService.saveGame();
     this.loadGameState();
     this.cdr.detectChanges();
+  }
+
+  // Метод запуску/перезапуску таймера з умовою пропуску ходу при тайм-ауті
+  resetAndStartTurnTimer(): void {
+    // Запускаємо таймер із callback-функцією на випадок закінчення 40 секунд
+    this.gameStateService.startTurnTimer(() => {
+      console.warn('Час вичерпано! Хід автоматично пропущено.');
+      
+      // Час вийшов — примусово переходимо до наступного гравця
+      this.gameStateService.nextTurnInOrder();
+      
+      this.loadGameState();
+      this.cdr.detectChanges();
+      
+      // Перезапускаємо таймер для наступного гравця
+      this.resetAndStartTurnTimer();
+    });
   }
 }

@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, DoCheck, ChangeDetectorRef, OnDestroy } from '@angular/core';
+import { Component, Input, OnInit, DoCheck, ChangeDetectorRef, OnDestroy,OnChanges, SimpleChanges } from '@angular/core';
 import { GameStateService } from '../../services/game-state.service';
 import { RegionCardService } from '../../services/region-card.service';
 import { PlayerState, BattleToken } from '../../models/game.model';
@@ -9,7 +9,7 @@ import { PlayerState, BattleToken } from '../../models/game.model';
   templateUrl: './player-screen.html',
   styleUrls: ['./player-screen.css'],
 })
-export class PlayerScreen implements OnInit, DoCheck, OnDestroy {
+export class PlayerScreen implements OnInit, DoCheck, OnDestroy, OnChanges {
   // Передаємо тип клану з батьківського компонента (наприклад, 'Crab')
   @Input() clanType!: string;
   isScreenOpen: boolean = false;
@@ -32,6 +32,12 @@ export class PlayerScreen implements OnInit, DoCheck, OnDestroy {
 
   ngOnInit(): void {
     this.updateScreenData();
+  }
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['clanType']) {
+      this.updateScreenData();
+      this.cdr.detectChanges();
+    }
   }
   // Відстежуємо зміни, щоб автоматично відкрити ширму Дракону
   ngDoCheck() {

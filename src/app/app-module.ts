@@ -11,6 +11,7 @@ import { GameHud } from './components/game-hud/game-hud';
 import { SecretObjectiveSelection } from './pages/secret-objective-selection/secret-objective-selection';
 import { DiscardSelectionModal } from './components/discard-selection-modal/discard-selection-modal';
 import { GameSetup } from './pages/game-setup/game-setup';
+import { ClanDrawAnimation } from './components/clan-draw-animation/clan-draw-animation';
 
 @NgModule({
   declarations: [
@@ -22,7 +23,8 @@ import { GameSetup } from './pages/game-setup/game-setup';
     GameHud,
     SecretObjectiveSelection,
     DiscardSelectionModal,
-    GameSetup
+    GameSetup,
+    ClanDrawAnimation
   ],
   imports: [
     BrowserModule,
