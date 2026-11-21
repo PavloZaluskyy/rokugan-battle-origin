@@ -109,7 +109,9 @@ export class ClanSelection implements OnInit, AfterViewInit {
     const allClans: ClanType[] = ['Crab', 'Crane', 'Dragon', 'Lion', 'Phoenix', 'Scorpion', 'Unicorn'];
     const otherClans = allClans.filter(c => c !== selectedClan).slice(0, 2);
     
-    this.gameStateService.createNewGame([selectedClan, ...otherClans]);
+    this.gameStateService.createNewGame(
+      [selectedClan, ...otherClans].map(clan => ({ clan }))
+    );
     this.router.navigate(['/game-setup', selectedClan]);
   }
 }

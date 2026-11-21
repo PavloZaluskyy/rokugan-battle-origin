@@ -681,6 +681,27 @@
   text-shadow: 0 0 10px rgba(121, 179, 236, 0.8), 0 0 20px rgba(121, 179, 236, 0.4);
   letter-spacing: 2px;
 }
+/* М'який стиль інфо-банера під час роздумів бота */
+.battle-event-banner.bot-thinking {
+  background: rgba(24, 20, 15, 0.88);
+  border: 1px solid rgba(214, 173, 96, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 14px rgba(214, 173, 96, 0.14);
+}
+
+.battle-event-banner.bot-thinking .banner-inner-frame {
+  border-color: rgba(214, 173, 96, 0.25);
+}
+
+.battle-event-banner.bot-thinking .banner-kanji-deco {
+  color: rgba(235, 198, 125, 0.65);
+  text-shadow: none;
+}
+
+.battle-event-banner.bot-thinking .banner-text-content {
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
 .unicorn-skill-overlay {
   position: fixed;
   top: 20px;

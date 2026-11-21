@@ -79,9 +79,12 @@ availableClans: ClanType[] = ['Crab', 'Crane', 'Dragon', 'Lion', 'Phoenix', 'Sco
   }
 
   startGameSetup(): void {
-    const selectedClans = this.players.map(p => p.clan);
+    const playerConfigs = this.players.map(p => ({
+      clan: p.clan,
+      difficulty: p.difficulty
+    }));
     // Ініціалізуємо нову гру через сервіс згідно обраних кланів
-    this.gameStateService.createNewGame(selectedClans);
+    this.gameStateService.createNewGame(playerConfigs);
     
     // Перехід до вибору таємної місії
     this.router.navigate(['/select-objective', this.playerClan]);

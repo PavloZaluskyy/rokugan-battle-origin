@@ -57,7 +57,7 @@ export class GameMap implements OnInit {
   // Поточне значення таймера для відображення
   currentTurnTimer: number = 40;
 
-  currentBannerState: { text: string; type: 'attack' | 'pogrom' | 'peace'; style?: any } | null = null;
+  currentBannerState: { text: string; type: 'attack' | 'pogrom' | 'peace' | 'bot-thinking'; style?: any } | null = null;
   private clanColors: { [key: string]: string } = {
     'Crab': '#ced4da',
     'Crane': '#79b3ec',
@@ -144,7 +144,22 @@ export class GameMap implements OnInit {
     // Завантажуємо таємну ціль поточного гравця з сервісу
     this.playerSecretObjective = this.objectiveService.getPlayerObjective(this.activePlayerClan);
     this.updateObjectiveStatus();
-    // Слухаємо сигнал запуску таймера для Дракона
+    // Слухаємо ходи ботів для виведення у .battle-event-banner
+    this.gameStateService.botTurnBanner$.subscribe(bannerData => {
+      if (bannerData) {
+        const clanColor = this.clanColors[bannerData.clan] || '#e6c88a';
+        this.currentBannerState = {
+          text: bannerData.text, // "[НАЗВА КЛАНУ] ДУМАЄ"
+          type: 'bot-thinking',
+          style: { color: clanColor }
+        };
+      } else {
+        this.currentBannerState = null;
+      }
+      this.loadGameState();
+      this.cdr.detectChanges();
+    });
+    //Слухаємо сигнал запуску таймера для Дракона
     this.gameStateService.dragonSkillTimer$.subscribe((seconds: unknown) => {
       if (typeof seconds !== 'number') {
         return;
@@ -175,20 +190,20 @@ export class GameMap implements OnInit {
     });
 
 
-    // Слухаємо ходи ботів для виведення банера
-    this.gameStateService.botTurnBanner$.subscribe(bannerData => {
-      if (bannerData) {
-        const clanColor = this.clanColors[bannerData.clan] || '#ffd699';
-        this.currentBannerState = {
-          text: bannerData.text,
-          type: 'attack',
-          style: { color: clanColor }
-        };
-      } else {
-        this.currentBannerState = null;
-      }
-      this.loadGameState();
-    });
+    // // Слухаємо ходи ботів для виведення банера
+    // this.gameStateService.botTurnBanner$.subscribe(bannerData => {
+    //   if (bannerData) {
+    //     const clanColor = this.clanColors[bannerData.clan] || '#ffd699';
+    //     this.currentBannerState = {
+    //       text: bannerData.text,
+    //       type: 'attack',
+    //       style: { color: clanColor }
+    //     };
+    //   } else {
+    //     this.currentBannerState = null;
+    //   }
+    //   this.loadGameState();
+    // });
     // ПІДПИСУЄМОСЯ НА ЗАКРИТТЯ МОДАЛКИ РОКІРОВКИ
     this.regionCardService.closeRokirovkaModal$.subscribe(() => {
       this.loadGameState();

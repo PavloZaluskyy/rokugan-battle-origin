@@ -63,6 +63,7 @@ export interface PlayerState {
   deck: BattleToken[]; // Скинуті (використані) жетони
   remainingControlTokens: number; // Скільки жетонів контролю залишилось у запасі
   discardPile: BattleToken[]; // Скид використаних карток
+  difficulty?: 'Easy' | 'Medium' | 'Hard';
 }
 
 // 7. Головний інтерфейс усього стану гри (це те, що ми будемо зберігати)
@@ -82,6 +83,7 @@ export interface GameState {
   regionCards?: any[]; // <-- Додаємо збереження регіональних карток
   turnOrder: ClanType[];
   currentTurnIndex?: number; // Індекс поточного ходу у turnOrder
+  botDifficulty?: 'Easy' | 'Medium' | 'Hard' ; // Рівень складності ботів
 }
 export interface PlacedToken {
   strength: number;

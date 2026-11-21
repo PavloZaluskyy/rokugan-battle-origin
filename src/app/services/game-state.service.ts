@@ -3,6 +3,9 @@ import { GameState, ClanType, BattleToken, BattleTokenType, PlayerState, Provinc
 import { ORIGINAL_PROVINCES, PROVINCE_ADJACENCY } from '../models/provinces-data';
 import { Subject } from 'rxjs';
 import { RegionCardService } from './region-card.service';
+import { EasyBotService } from './bots/easy-bot';
+import { MediumBotService } from './bots/medium-bot.service';
+import { HardBotService } from './bots/hard-bot.service';
 
 @Injectable({
   providedIn: 'root'
@@ -34,8 +37,22 @@ export class GameStateService {
   private turnTimerInterval: any = null;
   private turnTimerSubject = new Subject<number>();
   turnTimer$ = this.turnTimerSubject.asObservable();
+  get activePlayerClan(): ClanType {
+    if (!this.state || !this.state.turnOrder || this.state.turnOrder.length === 0) {
+      return 'Crab'; // Захист від порожнього масиву
+    }
+    const index = this.state.currentTurnIndex || 0;
+    return this.state.turnOrder[index];
+  }
+  private humanClan: ClanType | null = null;
+  private botPlacementTimeoutId: any = null;
+  private botChainTimeoutId: any = null;
 
-  constructor(private regionCardService: RegionCardService) {
+  constructor(
+    private regionCardService: RegionCardService,
+  private easyBot: EasyBotService,
+  private mediumBot: MediumBotService,
+  private hardBot: HardBotService) {
     this.loadGame();
   }
 
@@ -55,16 +72,22 @@ export class GameStateService {
     return this.state;
   }
 
-  createNewGame(selectedClans: ClanType[]): void {
-    const playerCount = selectedClans.length;
+  createNewGame(playerConfigs: { clan: ClanType; difficulty?: 'Easy' | 'Medium' | 'Hard'; isHuman?: boolean }[]): void {
+    const playerCount = playerConfigs.length;
     let startingControlTokens = 10;
     if (playerCount === 3) startingControlTokens = 6;
     else if (playerCount === 4) startingControlTokens = 4;
     else if (playerCount >= 5) startingControlTokens = 3;
 
     const playersMap: { [key: string]: any } = {};
+    
+    // Визначаємо клан гравця-людини (перший у списку або з прапорцем isHuman)
+    const humanConfig = playerConfigs.find(c => c.isHuman) || playerConfigs[0];
+    this.humanClan = humanConfig ? humanConfig.clan : null;
 
-    selectedClans.forEach(clan => {
+    playerConfigs.forEach(config => {
+      const clan = config.clan;
+      const isHumanPlayer = clan === this.humanClan;
       const initialDeck = this.generatePlayerDeck(clan);
       const handSize = clan === 'Dragon' ? 6 : 5;
       const initialHand = initialDeck.splice(0, handSize);
@@ -78,6 +101,7 @@ export class GameStateService {
 
       playersMap[clan] = {
         clan: clan,
+        isHuman: isHumanPlayer,
         honorPoints: 0,
         remainingControlTokens: startingControlTokens, 
         activeHandTokens: initialHand,
@@ -86,14 +110,15 @@ export class GameStateService {
         bonusCards: {
           shugenja: 1,
           recon: 2
-        }
+        },
+        difficulty: isHumanPlayer ? undefined : (config.difficulty || 'Medium')
       };
     });
 
     const provincesMap: { [key: string]: Province } = {};
     ORIGINAL_PROVINCES.forEach(prov => {
       let initialBaseDefense = prov.baseDefense;
-      const isCrabCapital = prov.isCapital && prov.capitalOf === 'Crab' && selectedClans.includes('Crab');
+      const isCrabCapital = prov.isCapital && prov.capitalOf === 'Crab' && playerConfigs.some(config => config.clan === 'Crab');
       
       if (isCrabCapital) {
         initialBaseDefense = prov.baseDefense + 1;
@@ -104,12 +129,14 @@ export class GameStateService {
         baseDefense: initialBaseDefense,
         placedTokens: [],
         controlTokensFaceUp: 0,
-        controllingClan: prov.isCapital && selectedClans.includes(prov.capitalOf as ClanType) ? prov.capitalOf! : 'Neutral',
+        controllingClan: prov.isCapital && playerConfigs.some(config => config.clan === prov.capitalOf) ? prov.capitalOf! : 'Neutral',
         imageUrl: `assets/images/provinces/${prov.id}.png`
       };
     });
 
-    selectedClans.forEach(clan => {
+    playerConfigs.forEach(config => {
+      const clan = config.clan;
+
       const capital = Object.values(provincesMap).find(p => p.capitalOf === clan);
       if (capital) {
         capital.controllingClan = clan;
@@ -120,20 +147,24 @@ export class GameStateService {
     this.isInitialPlacementPhase = true;
     // Ініціалізуємо випадкові картки регіонів для нової партії у RegionCardService
     this.regionCardService.initializeNewGameRegionCards();
-
+    // Заповнюємо черговість ходу на пре-фазу та перший раунд
+    const shuffledClans = this.shuffleArray(playerConfigs.map(config => config.clan));
     this.state = {
       gameId: Math.random().toString(36).substring(2, 9),
       currentRound: 1,
       currentPhase: 'Placement',
-      firstPlayerClan: selectedClans[0],
+      firstPlayerClan: playerConfigs[0].clan,
       players: playersMap as any,
       provinces: provincesMap,
       roundLog: [`Розпочалася пре-фаза розстановки жетонів контролю. Доступно жетонів у резерві: ${startingControlTokens - 1}.`],
       regionCards: this.regionCardService.getActiveRegionCards(),// <--- Зберігаємо початковий стан регіонів у стейт
-      turnOrder: []
+      turnOrder: shuffledClans,
+      currentTurnIndex: 0
     };
     this.regionCardService.initializeNewGameRegionCards();
     this.saveGame();
+    // 🚀 Запускаємо автоматичну розстановку ботів, якщо першим ходить бот
+    this.checkAndExecuteBotInitialPlacement();
   }
 
   private generatePlayerDeck(clan: ClanType): BattleToken[] {
@@ -423,40 +454,39 @@ export class GameStateService {
 
   private triggerBotTurnSimulation(): void {
     if (!this.state) return;
-    const activeClans = Object.keys(this.state.players) as ClanType[];
-    const enemyClans = activeClans.filter(c => c !== 'Scorpion');
-    if (enemyClans.length === 0) return;
-
-    const randomEnemyClan = enemyClans[Math.floor(Math.random() * enemyClans.length)];
+    
+    const currentClan = this.activePlayerClan;
+    const botPlayer = this.state.players[currentClan as Exclude<ClanType, 'Neutral'>];
+    
+    // Зчитуємо індивідуальну складність, обрану для цього бота в налаштуваннях
+    const botDifficulty = botPlayer?.difficulty || 'Medium'; 
 
     this.botTurnBannerSubject.next({
-      clan: randomEnemyClan,
-      text: `ХІД КЛАНУ ${randomEnemyClan.toUpperCase()} (ДУМАЄ...)`
+      clan: currentClan,
+      text: `ХІД КЛАНУ ${currentClan.toUpperCase()} (${botDifficulty.toUpperCase()} БОТ ДУМАЄ...)`
     });
 
     setTimeout(() => {
       if (!this.state) return;
-      const emptyProvinces = Object.values(this.state.provinces).filter(
-        p => !p.hasScorchedEarth && !p.hasPeaceToken && (!p.placedTokens || p.placedTokens.length === 0)
-      );
 
-      if (emptyProvinces.length > 0) {
-        const targetProv = emptyProvinces[Math.floor(Math.random() * emptyProvinces.length)];
-        if (!targetProv.placedTokens) targetProv.placedTokens = [];
+      let turnResult = null;
+      // Викликаємо відповідний сервіс стратегії залежно від рівня складності бота
+      if (botDifficulty === 'Easy') {
+        turnResult = this.easyBot.makeTurn(this.state, currentClan);
+      } else if (botDifficulty === 'Hard') {
+        turnResult = this.hardBot.makeTurn(this.state, currentClan);
+      } else {
+        turnResult = this.mediumBot.makeTurn(this.state, currentClan);
+      }
 
-        targetProv.placedTokens.push({
-          id: `bot-token-${Date.now()}`,
-          clan: randomEnemyClan,
-          strength: 2,
-          token: { id: `tok-${Date.now()}`, type: 'Army', strength: 2, clan: randomEnemyClan },
-          isFaceUp: false
-        });
-
-        this.state.roundLog.push(`🤖 Клан ${randomEnemyClan} зробив хід і виставив загін на ${targetProv.name}.`);
+      if (turnResult) {
+        this.state.roundLog.push(`🤖 Бот (${botDifficulty}) клану ${currentClan} зробив свій хід.`);
         this.saveGame();
       }
+
       this.botTurnBannerSubject.next(null);
-    }, 1500);
+      this.nextTurnInOrder();
+    }, 1200);
   }
 
   getInitialPlacementStatus(): boolean {
@@ -509,6 +539,11 @@ export class GameStateService {
     } else {
       // Якщо ще не всі розставили свої жетони, просто передаємо хід наступному у треку
       this.nextTurnInOrder();
+      // 🚀 ПЕРЕЗАПУСКАЄМЮ ЛАНЦЮЖОК БОТІВ ПІСЛЯ ХОДУ ЛЮДИНИ
+      this.clearBotPlacementTimers();
+      this.botChainTimeoutId = setTimeout(() => {
+        this.checkAndExecuteBotInitialPlacement();
+      }, 600);
     }
    
     this.saveGame();
@@ -522,7 +557,7 @@ export class GameStateService {
     if (this.isInitialPlacementPhase) {
       this.isInitialPlacementPhase = false;
       this.state.roundLog.push(`Пре-фазу розстановки завершено. Починається Раунд 1.`);
-      this.checkDragonSkillBeforePlacement();
+      this.triggerDragonSkillIfHumanTurn();
       this.rollTurnOrder();
       this.showDrawAnimation = true;
       this.saveGame();
@@ -549,7 +584,7 @@ export class GameStateService {
         });
 
         this.replenishPlayerHands();
-        this.distributeRoundControlTokens();
+        this.triggerDragonSkillIfHumanTurn();
         this.state.roundLog.push(`Розпочався раунд ${this.state.currentRound}. Фаза розміщення.`);
       }
     }
@@ -596,7 +631,7 @@ public rollTurnOrder(): void {
     }
 
     this.state.firstPlayerClan = this.state.turnOrder[this.state.currentTurnIndex];
-    
+    this.triggerDragonSkillIfHumanTurn();
     // ⏱️ При кожній зміні ходу миттєво скидаємо та перезапускаємо таймер на 40 секунд!
     this.startTurnTimer(() => {
       // Якщо час вийшов і ніхто не зробив ходу — автоматично пропускаємо далі
@@ -983,6 +1018,68 @@ public rollTurnOrder(): void {
     this.dragonSkillTimerSubject.next(10);
     this.saveGame();
   }
+  public triggerDragonSkillIfHumanTurn(): void {
+    if (!this.state || this.isInitialPlacementPhase) return;
+    if (this.state.currentPhase !== 'Placement') return;
+    if (this.activePlayerClan !== 'Dragon') return;
+
+    const dragonPlayer = this.state.players['Dragon'] as any;
+    if (!dragonPlayer) return;
+
+    // Рахуємо бойові карти (без Blank)
+    const combatCards = (dragonPlayer.activeHandTokens || []).filter((t: BattleToken) => t.type !== 'Blank');
+    if (combatCards.length <= 5) return; // Скіл вже виконано або карт не більше базових 5
+
+    const isHumanDragon =
+      this.humanClan === 'Dragon' || Boolean(dragonPlayer.isHuman);
+
+    // Якщо Дракон — бот, одразу повертаємо 1 випадкову карту в колоду, щоб у нього лишилося 5+1
+    if (!isHumanDragon) {
+      const randomCard = this.getRandomCardFromHand(dragonPlayer);
+      if (randomCard) {
+        dragonPlayer.activeHandTokens = dragonPlayer.activeHandTokens.filter((t: BattleToken) => t.id !== randomCard.id);
+        dragonPlayer.deck.push(randomCard);
+        dragonPlayer.deck = this.shuffleArray(dragonPlayer.deck);
+      }
+      this.state.isDragonSkillSelectionActive = false;
+      this.botTurnBannerSubject.next(null);
+      this.saveGame();
+      return;
+    }
+
+    // Якщо Дракон — людина і зараз його хід: запускаємо вибір на 10 секунд
+    this.state.isDragonSkillSelectionActive = true;
+    (this as any).openPlayerScreenTrigger = true; // Сигнал для автоматичного відкриття ширми гравця
+
+    this.botTurnBannerSubject.next({
+      clan: 'Dragon',
+      text: 'ДРАКОН ВИКОРИСТОВУЄ СВІЙ СКІЛ'
+    });
+
+    this.dragonSkillTimerSubject.next(10);
+
+    this.startGlobalTimer(10, () => {
+      if (!this.state || !this.state.isDragonSkillSelectionActive) return;
+
+      const currentDragon = this.state.players['Dragon'];
+      if (currentDragon) {
+        const currentCombatCards = (currentDragon.activeHandTokens || []).filter((t: BattleToken) => t.type !== 'Blank');
+        if (currentCombatCards.length > 5) {
+          const randomCard = this.getRandomCardFromHand(currentDragon);
+          if (randomCard) {
+            this.returnCardToDeck(randomCard.id);
+            return;
+          }
+        }
+      }
+
+      this.state.isDragonSkillSelectionActive = false;
+      this.botTurnBannerSubject.next(null);
+      this.saveGame();
+    });
+
+    this.saveGame();
+  }
 
   getRandomCardFromHand(playerState: PlayerState): BattleToken | null {
     if (!playerState || !playerState.activeHandTokens) return null;
@@ -999,7 +1096,7 @@ public rollTurnOrder(): void {
   }
 
   returnCardToDeck(cardId: string): void {
-    if (!this.state || !this.state.isDragonSkillSelectionActive) return;
+   if (!this.state) return;
     const dragonPlayer = this.state.players['Dragon'];
     if (!dragonPlayer) return;
 
@@ -1010,6 +1107,7 @@ public rollTurnOrder(): void {
     dragonPlayer.deck.push(cardToReturn);
     dragonPlayer.deck = this.shuffleArray(dragonPlayer.deck);
 
+    this.clearGlobalTimer();
     this.state.isDragonSkillSelectionActive = false;
     this.botTurnBannerSubject.next(null);
     this.saveGame();
@@ -1145,5 +1243,96 @@ public rollTurnOrder(): void {
     this.clearTurnTimer();
     this.turnTimerSeconds = 40;
     this.turnTimerSubject.next(this.turnTimerSeconds);
+  }
+
+
+
+  /* БОТИ*/
+  // Перевірка та автоматичний хід бота під час початкової розстановки жетонів
+  // 🤖 Автоматична розстановка жетонів контролю для ботів під час пре-фази
+  private clearBotPlacementTimers(): void {
+    if (this.botPlacementTimeoutId) {
+      clearTimeout(this.botPlacementTimeoutId);
+      this.botPlacementTimeoutId = null;
+      this.botTurnBannerSubject.next(null)
+    }
+    if (this.botChainTimeoutId) {
+      clearTimeout(this.botChainTimeoutId);
+      this.botChainTimeoutId = null;
+      this.botTurnBannerSubject.next(null)
+    }
+  }
+
+  public checkAndExecuteBotInitialPlacement(): void {
+    this.clearBotPlacementTimers();
+
+    if (!this.state || !this.isInitialPlacementPhase) return;
+
+    const currentClan = this.activePlayerClan;
+    const currentPlayer = this.state.players[currentClan as Exclude<ClanType, 'Neutral'>] as any;
+
+    // 🛑 Перевіряємо, чи зараз хід гравця-людини
+    const isHumanTurn =
+      (this.humanClan && currentClan === this.humanClan) ||
+      Boolean(currentPlayer?.isHuman);
+
+    if (isHumanTurn) {
+      this.botTurnBannerSubject.next(null); // Ховаємо тултіп, коли ходить гравець
+      this.state.roundLog.push(`👤 Ваш хід (${currentClan}): оберіть сусідню провінцію для жетона контролю.`);
+      this.saveGame();
+      return;
+    }
+
+    // Якщо у бота вже немає жетонів контролю — передаємо хід далі
+    if (!currentPlayer || currentPlayer.remainingControlTokens <= 0) {
+      this.nextTurnInOrder();
+      this.botChainTimeoutId = setTimeout(() => {
+        this.checkAndExecuteBotInitialPlacement();
+      }, 600);
+      return;
+    }
+
+    const botDifficulty = currentPlayer.difficulty || 'Medium';
+    const validProvinces = Object.values(this.state.provinces).filter((p: Province) =>
+      this.isValidInitialControlPlacement(p, currentClan)
+    );
+
+    let targetProvinceId: string | null = null;
+    if (botDifficulty === 'Easy') {
+      targetProvinceId = this.easyBot.makeInitialPlacement(this.state, currentClan, validProvinces);
+    } else if (botDifficulty === 'Hard') {
+      targetProvinceId = this.hardBot.makeInitialPlacement(this.state, currentClan, validProvinces);
+    } else {
+      targetProvinceId = this.mediumBot.makeInitialPlacement(this.state, currentClan, validProvinces);
+    }
+
+    if (targetProvinceId) {
+      // 💬 Показуємо тултіп "[НАЗВА КЛАНУ] ДУМАЄ"
+      this.botTurnBannerSubject.next({
+        clan: currentClan,
+        text: `${currentClan.toUpperCase()} ДУМАЄ`
+      });
+      this.state.roundLog.push(`🤖 Бот (${botDifficulty}) клану ${currentClan} розміщує жетон контролю...`);
+      this.saveGame();
+
+      // ⏱️ Плавна затримка перед ходом бота
+      this.botPlacementTimeoutId = setTimeout(() => {
+        if (!this.state || !this.isInitialPlacementPhase) {
+        this.botTurnBannerSubject.next(null);
+        return;
+      }
+        this.placeInitialControlToken(targetProvinceId!, currentClan);
+        this.botTurnBannerSubject.next(null);
+        // Затримка перед переходом до наступного гравця у ланцюжку
+        this.botChainTimeoutId = setTimeout(() => {
+          this.checkAndExecuteBotInitialPlacement();
+        }, 800);
+      }, 1200);
+    } else {
+      this.nextTurnInOrder();
+      this.botChainTimeoutId = setTimeout(() => {
+        this.checkAndExecuteBotInitialPlacement();
+      }, 600);
+    }
   }
 }

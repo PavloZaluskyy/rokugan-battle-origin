@@ -1,13 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 
-import { GameState } from './game-state';
+import { GameStateService } from './game-state.service';
 
-describe('GameState', () => {
-  let service: GameState;
+describe('GameStateService', () => {
+  let service: GameStateService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({});
-    service = TestBed.inject(GameState);
+    service = TestBed.inject( GameStateService);
   });
 
   it('should be created', () => {
