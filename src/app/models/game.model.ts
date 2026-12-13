@@ -84,6 +84,7 @@ export interface GameState {
   turnOrder: ClanType[];
   currentTurnIndex?: number; // Індекс поточного ходу у turnOrder
   botDifficulty?: 'Easy' | 'Medium' | 'Hard' ; // Рівень складності ботів
+  humanClan?: ClanType; // Клан, яким керує людина (для визначення черги та скілів)
 }
 export interface PlacedToken {
   strength: number;

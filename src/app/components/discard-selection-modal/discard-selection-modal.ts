@@ -86,7 +86,7 @@ getTokenLabelFullCart(token: any): string {
 
   ngOnInit(): void {
     this.componentInterval = setInterval(() => {
-      if (this.rokirovkaEffect) {
+      if (this.rokirovkaEffect || this.spyNetworkEffect || this.reinforcementEffect || this.resurrectionEffect) {
         this.cdr.detectChanges();
       }
     }, 1000);

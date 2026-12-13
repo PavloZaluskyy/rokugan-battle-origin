@@ -1,41 +1,51 @@
 import { Injectable } from '@angular/core';
 import { GameState, ClanType, Province } from '../../models/game.model';
 import { IBotStrategy } from '../../models/bot-strategy';
+import { BotAdvisor } from './bot-advisor';
 
 @Injectable({
   providedIn: 'root',
 })
 export class MediumBotService implements IBotStrategy {
+  constructor(private advisor: BotAdvisor) {}
   makeTurn(gameState: GameState, botClan: ClanType): { provinceId: string; tokenIndex: number } | null {
-    // Середній бот намагається атакувати провінції супротивників, які мають слабкий захист
-    const targetProvinces = Object.values(gameState.provinces).filter(
-      (p: Province) => !p.hasScorchedEarth && !p.hasPeaceToken && p.controllingClan !== botClan
-    );
-
-    const targetProv = targetProvinces.length > 0 
-      ? targetProvinces[Math.floor(Math.random() * targetProvinces.length)]
-      : Object.values(gameState.provinces)[0];
-
     const botPlayer = gameState.players[botClan as Exclude<ClanType, 'Neutral'>];
-    if (!botPlayer || !botPlayer.activeHandTokens) return null;
+    if (!botPlayer) return null;
 
-    // Вибираємо карту з найбільшою силою для атаки
-    const combatCards = botPlayer.activeHandTokens.filter((t: any) => ['Army', 'Navy', 'Shinobi'].includes(t.type));
-    const selectedCard = combatCards.length > 0 
-      ? combatCards.sort((a, b) => b.strength - a.strength)[0] 
-      : botPlayer.activeHandTokens[0];
+    // 1. Помірне використання розвідки / скілу / карти регіону / сюгендзя
+    if (Math.random() < 0.45) {
+      this.advisor.tryUseRecon(gameState, botClan);
+    }
+    if (Math.random() < 0.45) {
+      this.advisor.tryUseClanActiveSkill(gameState, botClan, true);
+    }
+    if (Math.random() < 0.35) {
+      this.advisor.tryUseSimpleRegionCard(gameState, botClan, false);
+    }
+    if (Math.random() < 0.35) {
+      this.advisor.tryUseShugenja(gameState, botClan, 16);
+    }
+
+    const moves = this.advisor.buildScoredMoves(gameState, botClan, 'medium');
+    if (moves.length === 0) return null;
+
+    // Сортуємо за оцінкою та беремо одну з топ-2 опцій, щоб гра не була одноманітною
+    moves.sort((a, b) => b.score - a.score);
+    const chosenMove = moves.length > 1 && Math.random() < 0.25 ? moves[1] : moves[0];
+
+    const targetProv = gameState.provinces[chosenMove.provinceId];
+    if (!targetProv) return null;
 
     if (!targetProv.placedTokens) targetProv.placedTokens = [];
     targetProv.placedTokens.push({
-      id: `bot-med-${Date.now()}`,
+      id: `bot-med-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
       clan: botClan,
-      strength: selectedCard.strength,
-      token: { ...selectedCard },
-      isFaceUp: false
+      strength: chosenMove.token.strength,
+      token: { ...chosenMove.token },
+      isFaceUp: false,
     });
 
-    botPlayer.activeHandTokens = botPlayer.activeHandTokens.filter((t: any) => t.id !== selectedCard.id);
-
+    botPlayer.activeHandTokens = botPlayer.activeHandTokens.filter(t => t.id !== chosenMove.token.id);
     return { provinceId: targetProv.id, tokenIndex: targetProv.placedTokens.length - 1 };
   }
 

@@ -1,46 +1,44 @@
 import { Injectable } from '@angular/core';
 import { GameState, ClanType, Province } from '../../models/game.model';
 import { IBotStrategy } from '../../models/bot-strategy';
-
+import { BotAdvisor } from './bot-advisor';
 
 @Injectable({
   providedIn: 'root',
 })
 export class EasyBotService implements IBotStrategy {
-  
+  constructor(private advisor: BotAdvisor) {}
   makeTurn(gameState: GameState, botClan: ClanType): { provinceId: string; tokenIndex: number } | null {
-    // Шукаємо випадкову доступну провінцію без випаленої землі та миру
-    const availableProvinces = Object.values(gameState.provinces).filter(
-      (p: Province) => !p.hasScorchedEarth && !p.hasPeaceToken
-    );
-
-    if (availableProvinces.length === 0) return null;
-
-    // Вибираємо рандомну провінцію
-    const targetProv = availableProvinces[Math.floor(Math.random() * availableProvinces.length)];
-    
-    // Беремо першу ліпшу бойову карту з руки бота
     const botPlayer = gameState.players[botClan as Exclude<ClanType, 'Neutral'>];
-    if (!botPlayer || !botPlayer.activeHandTokens || botPlayer.activeHandTokens.length === 0) return null;
+    if (!botPlayer) return null;
 
-    const validCards = botPlayer.activeHandTokens.filter((t: any) => t.type !== 'Blank');
-    if (validCards.length === 0) return null;
+    // Простий бот лише зрідка (20%) використовує скіл клану або розвідку
+    if (Math.random() < 0.2) {
+      this.advisor.tryUseClanActiveSkill(gameState, botClan, false);
+    }
 
-    const selectedCard = validCards[0];
+    const moves = this.advisor.buildScoredMoves(gameState, botClan, 'easy');
+    if (moves.length === 0) return null;
 
-    // Розміщуємо жетон на провінцію
+    // Переважно випадковий вибір серед валідних ходів
+    const chosenMove =
+      Math.random() < 0.75
+        ? moves[Math.floor(Math.random() * moves.length)]
+        : [...moves].sort((a, b) => b.score - a.score)[0];
+
+    const targetProv = gameState.provinces[chosenMove.provinceId];
+    if (!targetProv) return null;
+
     if (!targetProv.placedTokens) targetProv.placedTokens = [];
     targetProv.placedTokens.push({
-      id: `bot-easy-${Date.now()}`,
+      id: `bot-easy-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
       clan: botClan,
-      strength: selectedCard.strength,
-      token: { ...selectedCard },
-      isFaceUp: false
+      strength: chosenMove.token.strength,
+      token: { ...chosenMove.token },
+      isFaceUp: false,
     });
 
-    // Видаляємо карту з руки бота
-    botPlayer.activeHandTokens = botPlayer.activeHandTokens.filter((t: any) => t.id !== selectedCard.id);
-
+    botPlayer.activeHandTokens = botPlayer.activeHandTokens.filter(t => t.id !== chosenMove.token.id);
     return { provinceId: targetProv.id, tokenIndex: targetProv.placedTokens.length - 1 };
   }
 

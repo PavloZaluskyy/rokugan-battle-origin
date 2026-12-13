@@ -149,8 +149,8 @@
 <div class="unicorn-skill-overlay" *ngIf="getScorpionState().isActive">
   <div class="unicorn-banner">
     <h3>АКТИВАЦІЯ СКІЛА КЛАНУ СКОРПІОНА</h3>
-    <p>Натисніть на ворожий намет щоб розсекретити сили Ворога»</p>
-    <button class="cancel-unicorn-btn" (click)="cancelUnicorn()">Скасувати</button>
+    <p>Натисніть на ворожий намет щоб розсекретити сили Ворога</p>
+    <button class="cancel-unicorn-btn" (click)="cancelScorpion()">Скасувати</button>
   </div>
 </div>
   <div class="zoom-controls">
@@ -312,7 +312,8 @@
  </div>
 </div>
  <!-- КАСТОМНИЙ ТУЛТІП ПРОВІНЦІЇ (З'являється при кліку) -->
-  <div class="custom-tooltip-card" *ngIf="selectedProvince" [ngClass]="selectedProvince.controllingClan.toLowerCase()">
+  <div class="custom-tooltip-card" *ngIf="selectedProvince"
+     [ngClass]="(selectedProvince.controllingClan || 'neutral').toLowerCase()">
     <div class="tooltip-header">
       <span class="tooltip-region">{{ selectedProvince.regionId.replace('_', ' ') }}</span>
       <button class="close-btn" (click)="closeTooltip()">✕</button>

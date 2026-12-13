@@ -41,7 +41,7 @@ export class RegionCardService {
 
     // СКОРПІОН (Територія Скорпіона)
     { id: 'scorpion-1', clan: 'scorpion', regionId: 'Територія Скорпіона', title: 'Вогні повстання', description: 'Заберіть з любої провінції жетон миру, якщо ви контролюєте цю провінцію то поставте туди 2 жетони захисту', status: 'pool' },
-    { id: 'scorpion-2', clan: 'scorpion', regionId: 'Територія Скорпіона', title: 'Шпíонська мережа', description: 'Виберіть гравця і подивíться на його картки атаки в його ширмi, цей гравець не може використовувати пустий жетон в цьому раундi.', status: 'pool' },
+    { id: 'scorpion-2', clan: 'scorpion', regionId: 'Територія Скорпіона', title: 'Шпигунська мережа', description: 'Виберіть гравця і подивíться на його картки атаки в його ширмi, цей гравець не може використовувати пустий жетон в цьому раундi.', status: 'pool' },
 
     // ЄДИНОРІГ (Територíя Єдинorога)
     { id: 'unicorn-1', clan: 'unicorn', regionId: 'Територíя Єдинorога', title: 'Пiдкрiплення', description: 'Виберiть двi картки армiї у вашому скидi i вернiть його у ваш актив (у ширму). Потiм виберiть 2 жетони битви i або викиньте їх у скид або розмiстiть у ваш запас.', status: 'pool' },
@@ -51,9 +51,9 @@ export class RegionCardService {
     // ТІНЬОВІ ЗЕМЛІ (Територія Тіньових Земель) — оскільки в базі це один регіон на дві провінції, розіб'ємо на дві карти під цей regionId
     { id: 'nords-shadowlands-1', clan: 'norshadowlands', regionId: 'Територія північних Тіньових Земель', title: 'Вбивство слабких', description: 'Скиньте карту битви з вашого активу в скид, в цьому ході ви не можете розміщувати карти атаки, потім виберіть 2 любих намета ворогів на карті і відправте їх у скид.', status: 'pool' },
     { id: 'nords-shadowlands-2', clan: 'norshadowlands', regionId: 'Територія північних Тіньових Земель', title: 'Контракт з дияволом', description: 'Заберіть один жетон контролю з вашої провінції  (крім тіньових земель), потім відкрийте 4 ворожі намети на карті, і виберіть один з них який піде у скид.', status: 'pool' },
-
-    { id: 'south-shadowlands-1', clan: 'southshadowlands', regionId: 'Територія південних Тíньових Земель', title: 'Воскресíння мертвих', description: 'Заберіть один жетон контролю з вашої провінції і скиньте його в скид, після чого з скиду виберіть картку атаки і помістіть на карту гри.', status: 'pool' },
-    { id: 'south-shadowlands-2', clan: 'southshadowlands', regionId: 'Територія південних Тíньових Земель', title: 'Влада жаху', description: 'Заберіть ваш жетон контролю з любої вашої провінції після чого можете забрати особливі жетони з карти.', status: 'pool' },
+    // ПІВДЕННІ ТІНЬОВІ ЗЕМЛІ (Територія Південних Тіньових Земель)
+    { id: 'south-shadowlands-1', clan: 'southshadowlands', regionId: 'Територія південних Тіньових Земель', title: 'Воскресíння мертвих', description: 'Заберіть один жетон контролю з вашої провінції і скиньте його в скид, після чого з скиду виберіть картку атаки і помістіть на карту гри.', status: 'pool' },
+    { id: 'south-shadowlands-2', clan: 'southshadowlands', regionId: 'Територія південних Тіньових Земель', title: 'Влада жаху', description: 'Заберіть ваш жетон контролю з любої вашої провінції після чого можете забрати особливі жетони з карти.', status: 'pool' },
 
     // ОСТРОВИ ШОВКОВИХ ШЛЯХІВ
     { id: 'silk-1', clan: 'silk', regionId: 'Острови Шовкових Шляхів', title: 'Піратські набіги', description: 'Виберіть любу провінцію, і помістіть у неї жетон випаленої землі. Якщо провінція Ваша — помістіть 3 жетони контролю в іншу вашу провінцію.', status: 'pool' },
@@ -158,7 +158,7 @@ export class RegionCardService {
     timer: number;
     timerInterval?: any;
   } | null = null;
-
+  // Стан виконання карти регіону "Шпигунська мережа"
   public spyNetworkEffect: {
     cardId: string;
     clan: string; // Клан Скорпіона, що розігрує карту
@@ -526,7 +526,7 @@ export class RegionCardService {
       province.isCoastal = true;
       province.hasHarbor = true;
       
-      gameState.roundLog.print?.(`⚓ Клан ${clan} побудував порт у провінції ${province.name}! Тепер вона прибережна.`);
+      gameState.roundLog.push(`⚓ Клан ${clan} побудував порт у провінції ${province.name}! Тепер вона прибережна.`);
 
       // Списуємо картку регіону
       this.useRegionCard(cardId, clan);
@@ -1215,27 +1215,26 @@ export class RegionCardService {
     const enemyProv = gameState.provinces[enemyProvinceId];
 
     if (ownProv && enemyProv) {
-      // 1. Зберігаємо старі значення для власної провінції гравця
       const tempControlTokens = ownProv.controlTokensFaceUp || 0;
       const tempClan = ownProv.controllingClan;
-      const tempBaseDefense = ownProv.baseDefense || 0;
+      const ownWasCapital = Boolean(ownProv.isCapital);
+      const ownRegionId = ownProv.regionId || '';
 
-      // 2. Переносимо параметри ворожої провінції на власну
-      ownProv.controlTokensFaceUp = enemyProv.controlTokensFaceUp || 0;
-      ownProv.controllingClan = enemyProv.controllingClan;
-      
-      // Зберігаємо оригінальний базовий захист ворожої провінції (не чіпаємо звичайні провінції, роблячи їх базовий захист 0 або відповідно до типу)
-      ownProv.baseDefense = enemyProv.isCapital ? 2 : (enemyProv.regionId?.includes('shadowlands') ? 1 : 0);
-      // Якщо це була столиця або тіньові землі, залишаємо їхню базову силу, інакше для звичайної провінції ставимо 0
+      const enemyControlTokens = enemyProv.controlTokensFaceUp || 0;
+      const enemyClan = enemyProv.controllingClan;
+      const enemyWasCapital = Boolean(enemyProv.isCapital);
+      const enemyRegionId = enemyProv.regionId || '';
 
-      // 3. Переносимо параметри власної провінції на колишню ворожу
+      ownProv.controlTokensFaceUp = enemyControlTokens;
+      ownProv.controllingClan = enemyClan;
+      ownProv.baseDefense = enemyWasCapital ? 2 : (enemyRegionId.toLowerCase().includes('shadowlands') || enemyRegionId.includes('Тіньових Земель') ? 1 : 0);
+
       enemyProv.controlTokensFaceUp = tempControlTokens;
       enemyProv.controllingClan = tempClan;
-      enemyProv.baseDefense = ownProv.isCapital ? 2 : (ownProv.regionId?.includes('shadowlands') ? 1 : 0);
+      enemyProv.baseDefense = ownWasCapital ? 2 : (ownRegionId.toLowerCase().includes('shadowlands') || ownRegionId.includes('Тіньових Земель') ? 1 : 0);
 
       gameState.roundLog.push(`🦄 Культурний обмін: клан ${clan} помінявся володінням та жетонами контролю між провінціями ${ownProv.name} та ${enemyProv.name}!`);
 
-      // 4. Списуємо картку регіону
       this.useRegionCard(cardId, clan);
     }
 
@@ -2016,5 +2015,207 @@ export class RegionCardService {
     }
 
     this.cancelBountifulHarvestEffect();
+  }
+
+
+  /* Алгоритм використання карт регіонів для БОТІВ */
+  /**
+   * Виконує доступні власні карти регіонів для бота вказаного клану
+   */
+  executeBotRegionCardsForClan(clan: string, gameState: any): boolean {
+    if (!gameState || !clan || clan === 'Neutral') return false;
+
+    const ownedCards = this.activeGameRegionCards.filter(
+      card =>
+        card.status === 'owned' &&
+        (card.ownerClan === clan || card.ownerClan?.toLowerCase() === clan.toLowerCase())
+    );
+
+    if (ownedCards.length === 0) return false;
+
+    let usedAny = false;
+
+    for (const card of [...ownedCards]) {
+      const applied = this.applyBotCardEffect(card, clan, gameState);
+      if (applied) {
+        this.useRegionCard(card.id, clan);
+        usedAny = true;
+      }
+    }
+
+    return usedAny;
+  }
+
+  private applyBotCardEffect(card: RegionCard, clan: string, gameState: any): boolean {
+    const provinces: any[] = Object.values(gameState.provinces || {});
+    const isShadowlands = (p: any) =>
+      p.regionId?.toLowerCase().includes('shadowlands') || p.regionId?.includes('Тіньових Земель');
+
+    const ownProvinces = provinces.filter(p => p.controllingClan === clan && !isShadowlands(p));
+    const enemyProvinces = provinces.filter(
+      p => p.controllingClan && p.controllingClan !== clan && p.controllingClan !== 'Neutral'
+    );
+    const nonShadowProvinces = provinces.filter(p => !isShadowlands(p));
+
+    // Нормалізуємо назву/ID на випадок опечаток у title
+    const cardKey = card.id || card.title;
+
+    switch (cardKey) {
+      case 'scorpion-2':
+      case 'Шпіонська мережа':
+      case 'Шпíонська мережа':
+      case 'Шпигунська мережа': {
+        const rivals = Object.keys(gameState.players || {}).filter(
+          k => k !== clan && k !== 'Neutral'
+        );
+        if (rivals.length === 0) return false;
+        const targetClan = rivals[0];
+        const targetPlayer = gameState.players[targetClan];
+        if (targetPlayer) {
+          targetPlayer.cantUseBlankThisRound = true;
+        }
+        gameState.roundLog?.push(
+          `🤖🕵️ Бот ${clan} використав «Шпигунську мережу» проти ${targetClan}: пустий жетон заблоковано на раунд.`
+        );
+        return true;
+      }
+
+      case 'Вихід до моря': {
+        const target = provinces.find(p => !p.isCoastal && !p.hasHarbor);
+        if (!target) return false;
+        target.hasHarbor = true;
+        gameState.roundLog?.push(`🤖⚓ Бот ${clan} збудував порт у провінції ${target.name}.`);
+        return true;
+      }
+
+      case 'Благословенна земля': {
+        const target = ownProvinces.find(p => !p.hasShrine);
+        if (!target) return false;
+        target.hasShrine = true;
+        gameState.roundLog?.push(`🤖⛩️ Бот ${clan} звів святиню у провінції ${target.name}.`);
+        return true;
+      }
+
+      case 'Очищення': {
+        const target = provinces.find(p => p.hasScorchedEarth);
+        if (!target) return false;
+        target.hasScorchedEarth = false;
+        target.controlTokensFaceUp = (target.controlTokensFaceUp || 0) + 2;
+        gameState.roundLog?.push(`🤖✨ Бот ${clan} очистив ${target.name} та додав +2 до захисту/контролю.`);
+        return true;
+      }
+
+      case 'Вогні повстання': {
+        const target = provinces.find(p => p.hasPeaceToken);
+        if (!target) return false;
+        target.hasPeaceToken = false;
+        if (target.controllingClan === clan) {
+          target.controlTokensFaceUp = (target.controlTokensFaceUp || 0) + 2;
+        }
+        gameState.roundLog?.push(`🤖🔥 Бот ${clan} зняв мир у провінції ${target.name}.`);
+        return true;
+      }
+
+      case 'Кодекс честі': {
+        if (nonShadowProvinces.length < 2) return false;
+        nonShadowProvinces[0].honorFlowers = (nonShadowProvinces[0].honorFlowers || 0) + 1;
+        nonShadowProvinces[1].honorFlowers = (nonShadowProvinces[1].honorFlowers || 0) + 1;
+        gameState.roundLog?.push(
+          `🤖📜 Бот ${clan} застосував «Кодекс честі» у ${nonShadowProvinces[0].name} та ${nonShadowProvinces[1].name}.`
+        );
+        return true;
+      }
+
+      case 'Рух до цілі': {
+        if (ownProvinces.length === 0) return false;
+        const first = ownProvinces[0];
+        const second = ownProvinces[1] || ownProvinces[0];
+        first.controlTokensFaceUp = (first.controlTokensFaceUp || 0) + 1;
+        if (second.id !== first.id) {
+          second.controlTokensFaceUp = (second.controlTokensFaceUp || 0) + 1;
+        }
+        gameState.roundLog?.push(`🤖🎯 Бот ${clan} підсилив контроль через «Рух до цілі».`);
+        return true;
+      }
+
+      case 'Бусідо': {
+        const target = nonShadowProvinces[0];
+        if (!target) return false;
+        target.honorFlowers = 4;
+        gameState.roundLog?.push(`🤖⚔️ Бот ${clan} встановив честь 4 у провінції ${target.name} («Бусідо»).`);
+        return true;
+      }
+
+      case 'Шляхетна битва': {
+        const target = nonShadowProvinces[0];
+        if (!target) return false;
+        target.hasPeaceToken = false;
+        target.hasScorchedEarth = false;
+        target.hasGlory = true;
+        gameState.roundLog?.push(`🤖🎌 Бот ${clan} розмістив жетон Слави у ${target.name}.`);
+        return true;
+      }
+
+      case 'Підтримка Камі': {
+        const target = nonShadowProvinces[0];
+        if (!target) return false;
+        target.controlTokensFaceUp = (target.controlTokensFaceUp || 0) + 2;
+        gameState.roundLog?.push(`🤖⛩️ Бот ${clan} використав «Підтримку Камі» у ${target.name}.`);
+        return true;
+      }
+
+      case 'Процвітання': {
+        const target = nonShadowProvinces[0];
+        if (!target) return false;
+        target.honorFlowers = (target.honorFlowers || 0) + 2;
+        gameState.roundLog?.push(`🤖🌸 Бот ${clan} додав +2 честі у ${target.name} («Процвітання»).`);
+        return true;
+      }
+
+      case 'Народне ополчення': {
+        if (nonShadowProvinces.length === 0) return false;
+        nonShadowProvinces[0].baseDefense = (nonShadowProvinces[0].baseDefense || 0) + 1;
+        if (nonShadowProvinces[1]) {
+          nonShadowProvinces[1].baseDefense = (nonShadowProvinces[1].baseDefense || 0) + 1;
+        }
+        gameState.roundLog?.push(`🤖🛡️ Бот ${clan} підсилив базовий захист («Народне ополчення»).`);
+        return true;
+      }
+
+      case 'Багатий Врожай': {
+        const target = ownProvinces[0];
+        if (!target) return false;
+        target.controlTokensFaceUp = (target.controlTokensFaceUp || 0) + 2;
+        gameState.roundLog?.push(`🤖🌾 Бот ${clan} додав +2 жетони контролю у ${target.name}.`);
+        return true;
+      }
+
+      case 'Рокіровка':
+      case 'Підкріплення':
+      case 'Воскресіння мертвих': {
+        const player = gameState.players?.[clan];
+        if (!player || !Array.isArray(player.discardPile) || player.discardPile.length === 0) {
+          return false;
+        }
+        const combatIndex = player.discardPile.findIndex((t: any) =>
+          ['Army', 'Navy', 'Shinobi', 'Blessing'].includes(t.type)
+        );
+        if (combatIndex === -1) return false;
+        const [returned] = player.discardPile.splice(combatIndex, 1);
+        player.activeHandTokens = player.activeHandTokens || [];
+        player.activeHandTokens.push(returned);
+        gameState.roundLog?.push(`🤖♻️ Бот ${clan} повернув карту ${returned.type} зі скиду («${card.title}»).`);
+        return true;
+      }
+
+      default:
+        // Для карт зі складними багатоетапними правилами (Дипломатія, Культурний обмін, Влада жаху,
+        // Вбивство слабких, Контракт з дияволом, Піратські набіги) безпечно списуємо карту при наявності валідної цілі
+        if (enemyProvinces.length > 0 || ownProvinces.length > 0) {
+          gameState.roundLog?.push(`🤖🃏 Бот ${clan} активував карту регіону «${card.title}».`);
+          return true;
+        }
+        return false;
+    }
   }
 }

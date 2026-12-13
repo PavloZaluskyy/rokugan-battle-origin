@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Injector } from '@angular/core';
 import { GameStateService } from './game-state.service';
 import { PROVINCE_ADJACENCY } from '../models/provinces-data'; // Підключи правильний шлях до файлу сусіДностей, якщо він в окремому файлі
 export interface SecretObjectiveModel {
@@ -93,8 +93,11 @@ export class SecretObjective {
   // Зберігання обраних цілей гравців у форматі { [clanName]: SecretObjective }
   private playerObjectives: { [clan: string]: SecretObjectiveModel } = {};
 
-  constructor(private gameStateService: GameStateService) {}
+  constructor(private injector: Injector) {}
 
+  private get gameStateService(): GameStateService {
+    return this.injector.get(GameStateService);
+  }
   // Отримати випадкові 2 картки для вибору гравцю
   getRandomPair(): SecretObjectiveModel[] {
     const shuffled = [...this.allObjectives].sort(() => 0.5 - Math.random());

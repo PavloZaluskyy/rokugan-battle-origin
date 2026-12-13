@@ -139,7 +139,7 @@ export class GameMap implements OnInit {
     
     // Запускаємо таймер на старті першого ходу
     this.resetAndStartTurnTimer();
-    this.loadRegionCardsFromLocalStorage();
+    // this.loadRegionCardsFromLocalStorage();
     this.cdr.detectChanges();
     // Завантажуємо таємну ціль поточного гравця з сервісу
     this.playerSecretObjective = this.objectiveService.getPlayerObjective(this.activePlayerClan);
@@ -170,19 +170,19 @@ export class GameMap implements OnInit {
         this.cdr.detectChanges();
       });
       // Слухаємо ходи ботів для виведення банера
-    this.gameStateService.botTurnBanner$.subscribe(bannerData => {
-      if (bannerData) {
-        const clanColor = this.clanColors[bannerData.clan] || '#ffd699';
-        this.currentBannerState = {
-          text: bannerData.text,
-          type: 'attack',
-          style: { color: clanColor }
-        };
-      } else {
-        this.currentBannerState = null;
-      }
-      this.loadGameState();
-    });
+    // this.gameStateService.botTurnBanner$.subscribe(bannerData => {
+    //   if (bannerData) {
+    //     const clanColor = this.clanColors[bannerData.clan] || '#ffd699';
+    //     this.currentBannerState = {
+    //       text: bannerData.text,
+    //       type: 'attack',
+    //       style: { color: clanColor }
+    //     };
+    //   } else {
+    //     this.currentBannerState = null;
+    //   }
+    //   this.loadGameState();
+    // });
     });
     // Слухаємо сигнал від кнопки в HUD на запуск битв
     this.gameStateService.triggerCinematic$.subscribe(() => {
@@ -209,6 +209,14 @@ export class GameMap implements OnInit {
       this.loadGameState();
       this.cdr.detectChanges(); // Гарантовано оновлює екран і закриває модалку без руху миші!
     });
+
+    this.gameStateService.triggerAutoBattle$.subscribe(() => {
+      this.loadGameState();
+      this.cdr.detectChanges();
+      if (!this.isCinematicPlaying) {
+        this.executeBattleCinematicSequence();
+      }
+    });
   }
   // Метод для точкового перерахунку статусу (викликатимемо після битв та ходів)
   updateObjectiveStatus(): void {
@@ -228,6 +236,7 @@ export class GameMap implements OnInit {
     const gameState = this.gameStateService.getGameState();
     if (gameState) {
       this.provinces = Object.values(gameState.provinces);
+      // this.loadRegionCardsFromLocalStorage();
       this.updateObjectiveStatus();
     }
   }
@@ -592,6 +601,12 @@ onTouchStart(event: TouchEvent) {
       this.onBountifulHarvestProvinceClick(province);
       return;
     }
+  //  if (this.selectedProvince && this.selectedProvince.id === province.id) {
+  //     this.closeTooltip();
+  //   } else {
+  //     this.selectedProvince = province;
+  //   }
+  //   this.cdr.detectChanges();
   }
   
 
@@ -941,8 +956,15 @@ onTouchStart(event: TouchEvent) {
       const success = this.regionCardService.startCleansingEffect(card.id, this.activePlayerClan, () => {});
     } else if (card.title === 'Вогні повстання') {
       const success = this.regionCardService.startFiresOfRebellionEffect(card.id, this.activePlayerClan, () => {});
-    } else if (card.title === 'Шпіонська мережа') {
-      const success = this.regionCardService.startSpyNetworkEffect(card.id, this.activePlayerClan, () => {});
+    } else if (card.title === 'Шпигунська мережа') {
+      this.selectedProvince = null;
+      const success = this.regionCardService.startSpyNetworkEffect(card.id, this.activePlayerClan, () => {
+        this.loadGameState();
+        this.cdr.detectChanges();
+      });
+      if (success) {
+        this.cdr.detectChanges();
+      }
     } else if (card.title === 'Підкріплення') {
       const success = this.regionCardService.startReinforcementEffect(card.id, this.activePlayerClan, () => {});
     }else if (card.title === 'Культурний обмін') {
@@ -974,25 +996,28 @@ onTouchStart(event: TouchEvent) {
     }
   }
 
-  // Синхронізація карток регіонів із localStorage
-  syncRegionCardsToLocalStorage(): void {
-    const activeCards = this.regionCardService.getActiveRegionCards();
-    localStorage.setItem('rokugan_region_cards', JSON.stringify(activeCards));
-  }
+  // // Синхронізація карток регіонів із localStorage
+  // syncRegionCardsToLocalStorage(): void {
+  //   const activeCards = this.regionCardService.getActiveRegionCards();
+  //   localStorage.setItem('rokugan_region_cards', JSON.stringify(activeCards));
+  // }
 
   // Виклик синхронізації при завантаженні (можна додати в ngOnInit)
-  loadRegionCardsFromLocalStorage(): void {
-    const saved = localStorage.getItem('rokugan_region_cards');
-    if (saved) {
-      try {
-        const parsedCards = JSON.parse(saved);
-        // Якщо у вашому сервісі є метод встановлення/завантаження карт, викличте його тут.
-        // наприклад: this.regionCardService.setActiveRegionCards(parsedCards);
-      } catch (e) {
-        console.error('Помилка читання карт регіонів з localStorage', e);
-      }
-    }
-  }
+  // loadRegionCardsFromLocalStorage(): void {
+  //   const saved = localStorage.getItem('rokugan_region_cards');
+  //   if (saved) {
+  //     try {
+  //       const parsedCards = JSON.parse(saved);
+  //       if (Array.isArray(parsedCards) && parsedCards.length > 0) {
+  //         this.regionCardService.setActiveRegionCards(parsedCards);
+  //       }
+  //       // Якщо у вашому сервісі є метод встановлення/завантаження карт, викличте його тут.
+  //       // наприклад: this.regionCardService.setActiveRegionCards(parsedCards);
+  //     } catch (e) {
+  //       console.error('Помилка читання карт регіонів з localStorage', e);
+  //     }
+  //   }
+  // }
 
   /*КАРТА РЕГІОНУ "РОКІРОВКА" */
   // Фільтруємо скид гравця (тільки Армія, Флот, Шинобі)
@@ -1442,11 +1467,16 @@ onTouchStart(event: TouchEvent) {
    const gameState = this.gameStateService.getGameState();
     if (!gameState) return;
     const effect = this.regionCardService.spyNetworkEffect as any;
-    if (!effect || !gameState.players[targetClan as keyof typeof gameState.players]) return;
+    const targetPlayer = gameState.players[targetClan as keyof typeof gameState.players] as any;
+    if (!effect || !targetPlayer) return;
     
     effect.targetClan = targetClan;
     effect.step = 'view_hand';
-    
+    targetPlayer.cantUseBlankThisRound = true;
+    gameState.roundLog.push(
+      `🕵️ Шпигунська мережа: ${effect.clan} оглядає ширму ${targetClan}. Пустий жетон для ${targetClan} заборонено у цьому раунді.`
+    );
+
     this.gameStateService.saveGame();
     this.cdr.detectChanges();
   }
@@ -1456,6 +1486,7 @@ onTouchStart(event: TouchEvent) {
     const effect = this.regionCardService.spyNetworkEffect;
     if (effect) {
       this.regionCardService.useRegionCard(effect.cardId, effect.clan);
+      this.regionCardService.cancelSpyNetworkEffect();
     }
     this.regionCardService.spyNetworkEffect = null;
     this.gameStateService.saveGame();
@@ -1822,7 +1853,7 @@ onTouchStart(event: TouchEvent) {
       
       // Час вийшов — примусово переходимо до наступного гравця
       this.gameStateService.nextTurnInOrder();
-      
+      this.gameStateService.checkAndExecuteBotPlacementTurn();
       this.loadGameState();
       this.cdr.detectChanges();
       
